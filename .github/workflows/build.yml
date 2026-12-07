@@ -1,0 +1,52 @@
+name: Build sourChat
+
+# Every push to main builds both binaries as downloadable Actions artifacts.
+# Push a tag like v2.0.0 to also get a Release with both binaries attached.
+# Can also be run manually from the Actions tab.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: sourChat-windows
+            file: dist/sourChat.exe
+          - os: ubuntu-latest
+            artifact: sourChat-linux
+            file: dist/sourChat
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install tkinter (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-tk tk-dev
+
+      - name: Build with PyInstaller
+        run: |
+          python -m pip install --upgrade pyinstaller
+          python -m PyInstaller --onefile --windowed --name sourChat sourchat.py
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.file }}
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.file }}
