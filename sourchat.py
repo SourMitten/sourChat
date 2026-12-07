@@ -492,8 +492,13 @@ def run_gui(prefill=None):
     bottom.pack(side="bottom", fill="x", pady=(6, 0))
     mid = tk.Frame(chat_frame)
     mid.pack(side="top", fill="both", expand=True)
-    users_box = tk.Listbox(mid, width=18)
-    users_box.pack(side="right", fill="y", padx=(6, 0))
+    # Right-hand column: user list on top, Leave button cut into its bottom.
+    side_col = tk.Frame(mid)
+    side_col.pack(side="right", fill="y", padx=(6, 0))
+    leave_btn = tk.Button(side_col, text="Leave chat")
+    leave_btn.pack(side="bottom", fill="x", pady=(6, 0))
+    users_box = tk.Listbox(side_col, width=18)
+    users_box.pack(side="top", fill="both", expand=True)
     history = scrolledtext.ScrolledText(mid, state="disabled", wrap="word",
                                         width=48, height=14,
                                         font="TkDefaultFont",
@@ -603,6 +608,30 @@ def run_gui(prefill=None):
 
     tk.Button(bottom, text="Send", command=send_current).pack(side="right", padx=(6, 0))
     entry.bind("<Return>", lambda e: send_current())
+
+    def leave_chat():
+        # Disconnect (and stop the server if we are hosting), clear the
+        # chat screen, and go back to the start menu. The connect form
+        # keeps whatever was typed in it, so rejoining is one click.
+        if state["client"]:
+            state["client"].close()
+            state["client"] = None
+        if state["server"]:
+            state["server"].stop()
+            state["server"] = None
+        state["username"] = ""
+        state["unfocused_msgs"] = 0
+        users_box.delete(0, "end")
+        history.configure(state="normal")
+        history.delete("1.0", "end")
+        history.configure(state="disabled")
+        entry_var.set("")
+        chat_frame.pack_forget()
+        connect_frame.pack(fill="both", expand=True)
+        root.title(APP_NAME)
+        status_var.set("Left the chat.")
+
+    leave_btn.configure(command=leave_chat)
 
     def on_focus(_event=None):
         state["unfocused_msgs"] = 0
