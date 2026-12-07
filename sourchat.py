@@ -474,17 +474,20 @@ def run_gui(prefill=None):
     discover_list.bind("<Double-Button-1>", lambda e: (on_discover_pick(), start_client()))
 
     # ---- chat screen ----
+    # Simple pack layout, no PanedWindow: its sash position is not reliable
+    # across Tk builds and can collapse the history pane entirely.
+    # The history font is set explicitly to TkDefaultFont: the Text widget's
+    # usual TkTextFont can resolve to a missing font on sparse Linux installs
+    # (endless fontconfig warnings, invisible text), while TkDefaultFont is
+    # what the entry and listboxes use, and those render fine there.
     chat_frame = tk.Frame(root, padx=8, pady=8)
-    history = scrolledtext.ScrolledText(chat_frame, state="disabled", wrap="word")
-    history.pack(side="top", fill="both", expand=True)
-    side = tk.Frame(chat_frame)
-    # users list sits to the right of history: repack with a paned layout
-    history.pack_forget()
-    paned = tk.PanedWindow(chat_frame, orient="horizontal")
-    paned.pack(fill="both", expand=True)
-    paned.add(history, minsize=300)
-    users_box = tk.Listbox(paned, width=18)
-    paned.add(users_box)
+    users_box = tk.Listbox(chat_frame, width=18)
+    users_box.pack(side="right", fill="y", padx=(6, 0))
+    history = scrolledtext.ScrolledText(chat_frame, state="disabled", wrap="word",
+                                        font="TkDefaultFont",
+                                        background="white", foreground="black",
+                                        insertbackground="black")
+    history.pack(side="left", fill="both", expand=True)
     bottom = tk.Frame(chat_frame)
     bottom.pack(side="bottom", fill="x", pady=(6, 0))
     entry_var = tk.StringVar()
