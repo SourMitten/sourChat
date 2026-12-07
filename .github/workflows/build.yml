@@ -12,27 +12,14 @@ on:
       - "v*"
 
 jobs:
-  build:
-    strategy:
-      matrix:
-        include:
-          - os: windows-latest
-            artifact: sourChat-windows
-            file: dist/sourChat.exe
-          - os: ubuntu-latest
-            artifact: sourChat-linux
-            file: dist/sourChat
-    runs-on: ${{ matrix.os }}
+  build-windows:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Install tkinter (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y python3-tk tk-dev
 
       - name: Build with PyInstaller
         run: |
@@ -42,11 +29,44 @@ jobs:
       - name: Upload binary
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.file }}
+          name: sourChat-windows
+          path: dist/sourChat.exe
 
       - name: Attach to release
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.file }}
+          files: dist/sourChat.exe
+
+  # The Linux build deliberately does NOT use setup-python: its prebuilt
+  # Python is compiled for modern CPUs and dies with "Illegal instruction"
+  # on older Pentium/Celeron machines. Ubuntu 22.04's system Python is
+  # built for the baseline x86-64 instruction set, so the resulting
+  # binary runs on old hardware too.
+  build-linux:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install system Python and tkinter
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3 python3-venv python3-tk tk-dev
+
+      - name: Build with PyInstaller
+        run: |
+          python3 -m venv /tmp/buildvenv
+          /tmp/buildvenv/bin/pip install --upgrade pyinstaller
+          /tmp/buildvenv/bin/pyinstaller --onefile --windowed --name sourChat sourchat.py
+
+      - name: Upload binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: sourChat-linux
+          path: dist/sourChat
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/sourChat
