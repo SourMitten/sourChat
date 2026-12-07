@@ -17,8 +17,12 @@ Build a standalone binary with PyInstaller (build-time only):
 import argparse
 import json
 import logging
+import os
 import queue
+import re
 import socket
+import struct
+import subprocess
 import sys
 import threading
 from datetime import datetime
@@ -142,18 +146,59 @@ def local_ipv4_addresses():
     return sorted(ips)
 
 
+def broadcast_addresses():
+    """Every broadcast address worth shouting on, best effort, stdlib only.
+
+    Starts with the global broadcast and a /24 guess per local address,
+    then adds each interface's *real* broadcast address. The real one
+    matters on subnets that are not /24: on a /21, for example, the
+    broadcast is x.x.7.255, and the /24 guess is just a random host.
+    """
+    targets = {"255.255.255.255"}
+    for ip in local_ipv4_addresses():
+        targets.add(ip.rsplit(".", 1)[0] + ".255")
+    if sys.platform.startswith("linux"):
+        try:
+            import fcntl
+            for iface in os.listdir("/sys/class/net"):
+                probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                try:
+                    # SIOCGIFBRDADDR
+                    res = fcntl.ioctl(probe.fileno(), 0x8919,
+                                      struct.pack("256s", iface.encode()[:15]))
+                    bcast = socket.inet_ntoa(res[20:24])
+                    if bcast != "0.0.0.0":
+                        targets.add(bcast)
+                except OSError:
+                    pass
+                finally:
+                    probe.close()
+        except (ImportError, OSError):
+            pass
+    elif os.name == "nt":
+        try:
+            out = subprocess.run(["ipconfig"], capture_output=True, text=True,
+                                 timeout=5,
+                                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                                 ).stdout
+            ips = re.findall(r"IPv4 Address[ .]*: (\d+\.\d+\.\d+\.\d+)", out)
+            masks = re.findall(r"Subnet Mask[ .]*: (\d+\.\d+\.\d+\.\d+)", out)
+            for ip, mask in zip(ips, masks):
+                bcast = ".".join(str(int(a) | (255 - int(m)))
+                                 for a, m in zip(ip.split("."), mask.split(".")))
+                targets.add(bcast)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return sorted(targets)
+
+
 def discover_hosts(port, timeout=3.0):
     """Return a list of {'username', 'ip', 'port'} dicts found on the LAN."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     sock.settimeout(0.5)
     found, seen = [], set()
-    # Shout on the global broadcast address and on each local subnet's
-    # broadcast address (x.x.x.255): on multi-interface machines the global
-    # broadcast can leave via the wrong interface and never reach the LAN.
-    targets = {"255.255.255.255"}
-    for ip in local_ipv4_addresses():
-        targets.add(ip.rsplit(".", 1)[0] + ".255")
+    targets = broadcast_addresses()
     try:
         try:
             for target in targets:
