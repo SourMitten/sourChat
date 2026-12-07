@@ -429,8 +429,11 @@ def run_gui(prefill=None):
 
     root = tk.Tk()
     root.title(APP_NAME)
-    root.geometry("760x520")
-    root.minsize(560, 400)
+    # Modest default size so the whole window fits smaller laptop screens
+    # (1024x600 / 1366x768) without needing to fullscreen first. It can
+    # still be resized/maximised freely; the chat area grows with it.
+    root.geometry("620x420")
+    root.minsize(460, 320)
 
     state = {"client": None, "server": None, "username": "", "unfocused_msgs": 0}
 
@@ -484,6 +487,7 @@ def run_gui(prefill=None):
     users_box = tk.Listbox(chat_frame, width=18)
     users_box.pack(side="right", fill="y", padx=(6, 0))
     history = scrolledtext.ScrolledText(chat_frame, state="disabled", wrap="word",
+                                        width=48, height=14,
                                         font="TkDefaultFont",
                                         background="white", foreground="black",
                                         insertbackground="black")
