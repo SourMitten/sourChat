@@ -484,16 +484,22 @@ def run_gui(prefill=None):
     # (endless fontconfig warnings, invisible text), while TkDefaultFont is
     # what the entry and listboxes use, and those render fine there.
     chat_frame = tk.Frame(root, padx=8, pady=8)
-    users_box = tk.Listbox(chat_frame, width=18)
+    # Layout, top to bottom: the message box (with the user list beside it),
+    # then the input box and Send button in a row underneath that spans the
+    # full width of the window. The bottom row is packed first so pack
+    # reserves its strip before the message area fills what is left.
+    bottom = tk.Frame(chat_frame)
+    bottom.pack(side="bottom", fill="x", pady=(6, 0))
+    mid = tk.Frame(chat_frame)
+    mid.pack(side="top", fill="both", expand=True)
+    users_box = tk.Listbox(mid, width=18)
     users_box.pack(side="right", fill="y", padx=(6, 0))
-    history = scrolledtext.ScrolledText(chat_frame, state="disabled", wrap="word",
+    history = scrolledtext.ScrolledText(mid, state="disabled", wrap="word",
                                         width=48, height=14,
                                         font="TkDefaultFont",
                                         background="white", foreground="black",
                                         insertbackground="black")
     history.pack(side="left", fill="both", expand=True)
-    bottom = tk.Frame(chat_frame)
-    bottom.pack(side="bottom", fill="x", pady=(6, 0))
     entry_var = tk.StringVar()
     entry = tk.Entry(bottom, textvariable=entry_var)
     entry.pack(side="left", fill="x", expand=True)
