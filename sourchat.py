@@ -119,16 +119,46 @@ def discovery_responder(port, username, stop_event):
         sock.close()
 
 
+def local_ipv4_addresses():
+    """This machine's non-loopback IPv4 addresses, best effort, stdlib only."""
+    ips = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if not ip.startswith("127."):
+                ips.add(ip)
+    except OSError:
+        pass
+    try:
+        # No packet is sent: connect() on a UDP socket just picks the
+        # interface the OS would use, which reveals the primary LAN address
+        # even when the hostname does not resolve to it.
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.connect(("8.8.8.8", 80))
+        ips.add(probe.getsockname()[0])
+        probe.close()
+    except OSError:
+        pass
+    return sorted(ips)
+
+
 def discover_hosts(port, timeout=3.0):
     """Return a list of {'username', 'ip', 'port'} dicts found on the LAN."""
     sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     sock.setsockopt(socket.SOL_SOCKET, socket.SO_BROADCAST, 1)
     sock.settimeout(0.5)
     found, seen = [], set()
+    # Shout on the global broadcast address and on each local subnet's
+    # broadcast address (x.x.x.255): on multi-interface machines the global
+    # broadcast can leave via the wrong interface and never reach the LAN.
+    targets = {"255.255.255.255"}
+    for ip in local_ipv4_addresses():
+        targets.add(ip.rsplit(".", 1)[0] + ".255")
     try:
         try:
-            sock.sendto(json.dumps({"type": "discover"}).encode("utf-8"),
-                        ("255.255.255.255", port))
+            for target in targets:
+                sock.sendto(json.dumps({"type": "discover"}).encode("utf-8"),
+                            (target, port))
         except OSError:
             return []  # broadcast blocked by the OS / network policy
         deadline = datetime.now().timestamp() + timeout
@@ -463,6 +493,14 @@ def run_gui(prefill=None):
     tk.Label(connect_frame, textvariable=status_var, fg="#b00").grid(
         row=7, column=0, columnspan=3, sticky="w", pady=(8, 0))
 
+    # Show this machine's IPv4 address(es) up front: if discovery finds
+    # nothing, the other person can type this straight into Host IP.
+    _ips = local_ipv4_addresses()
+    _ip_text = (f"This computer's IPv4: {', '.join(_ips)}"
+                if _ips else "No IPv4 address found on this computer")
+    tk.Label(connect_frame, text=_ip_text, fg="#555").grid(
+        row=8, column=0, columnspan=3, sticky="w", pady=(2, 0))
+
     tk.Label(connect_frame, text="Discovered hosts:").grid(
         row=5, column=0, sticky="ne", pady=3)
     discover_list = tk.Listbox(connect_frame, width=48, height=5)
@@ -578,6 +616,12 @@ def run_gui(prefill=None):
             return fail(reason if server is None else
                         f"Host started but local join failed: {reason}")
         start_session(client, server)
+        if server is not None:
+            ips = local_ipv4_addresses()
+            if ips:
+                append_history(sys_text(
+                    f"Hosting on {', '.join(ips)} port {port} - "
+                    "if Discover finds nothing, type that address into Host IP"))
 
     def do_discover():
         port = get_port()
